@@ -17,32 +17,31 @@ jobs:
 
       - name: Estrai ZIP
         run: |
-          unzip -q "ParolaDopoParola_v2_Android-1-1.zip"
-          ls -la
+          mkdir -p extracted
+          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ERRORE: nessun file ZIP trovato"
+            exit 1
+          fi
+          echo "ZIP trovato: $ZIP"
+          unzip -q "$ZIP" -d extracted
 
-      - name: Correggi settings.gradle
-        working-directory: ParolaDopoParola_v2
+      - name: Trova progetto Android
         run: |
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
+          SETTINGS=$(find extracted -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERRORE: settings.gradle non trovato"
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Progetto trovato: $PROJECT_DIR"
 
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.name = "ParolaDopoParola"
-          include(":app")
-          EOF
+      - name: Correggi file Gradle
+        run: |
+          find "$PROJECT_DIR" -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i 's/\\n$//' {} +
+          echo "File Gradle corretti"
 
       - name: Configura Java
         uses: actions/setup-java@v4
@@ -52,13 +51,11 @@ jobs:
 
       - name: Configura Android
         uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-          accept-android-sdk-licenses: true
 
       - name: Installa componenti Android
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Configura Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -66,12 +63,13 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compila APK
-        working-directory: ParolaDopoParola_v2
-        run: gradle assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon
 
       - name: Carica APK
         uses: actions/upload-artifact@v4
         with:
           name: ParolaDopoParola-APK
-          path: ParolaDopoParola_v2/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
