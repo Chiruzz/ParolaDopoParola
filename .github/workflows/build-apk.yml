@@ -1,0 +1,42 @@
+
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Scarica progetto
+        uses: actions/checkout@v4
+
+      - name: Estrai ZIP
+        run: unzip -q ParolaDopoParola_v2_Android-1.zip
+
+      - name: Configura Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configura Android
+        uses: android-actions/setup-android@v3
+
+      - name: Configura Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compila APK
+        working-directory: ParolaDopoParola_v2
+        run: gradle assembleDebug
+
+      - name: Carica APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParolaDopoParola-APK
+          path: ParolaDopoParola_v2/app/build/outputs/apk/debug/app-debug.apk
